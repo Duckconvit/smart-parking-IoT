@@ -1,0 +1,759 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include "DHTesp.h"
+#include <ESP32Servo.h>
+
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <math.h>
+
+// =======================================================
+// =============== PIN MAPPING (THEO ẢNH) ================
+// =======================================================
+
+// MQ135 analog (ADC1)
+#define PIN_MQ_AO        32   // ADC1_CH4
+
+// DHT11
+#define PIN_DHT          23
+
+// IR slots (4 chỗ đỗ) - input-only
+#define PIN_IR_S1        36
+#define PIN_IR_S2        39
+#define PIN_IR_S3        34
+#define PIN_IR_S4        35
+
+// IR gate (2 cảm biến vào/ra)
+#define PIN_IR_IN        33   // cổng vào
+#define PIN_IR_OUT       27   // cổng ra
+
+// Servo gate
+#define PIN_SERVO        25
+
+// LEDs slot trống (4 led)
+#define PIN_LED_S1       16
+#define PIN_LED_S2       17
+#define PIN_LED_S3       18
+#define PIN_LED_S4       19
+
+// I2C LCD
+#define I2C_SDA          21
+#define I2C_SCL          22
+
+// BUZZER (theo yêu cầu)
+#define PIN_BUZZER       13
+// Nếu buzzer của bạn kích LOW (active-low) thì đổi 0
+#define BUZZ_ACTIVE_HIGH 1
+
+// =======================================================
+// ================== CẤU HÌNH LOGIC =====================
+// =======================================================
+
+// IR module thường: phát hiện = LOW. Nếu ngược, đổi 0.
+#define IR_ACTIVE_LOW    1
+
+// LED mắc kiểu GPIO=1 sáng thì để 1. Nếu active-low thì đổi 0.
+#define LED_ACTIVE_HIGH  1
+
+// Servo pulse (microseconds)
+#define SERVO_CLOSE_US   1000
+#define SERVO_OPEN_US    2000
+
+// Thresholds
+#define TEMP_THRESHOLD_C  32
+#define GAS_THRESHOLD     200
+#define GAS_HYST          5
+
+// Periods
+#define DHT_READ_MS       2000
+#define MQ_READ_MS        500
+#define LCD_UPDATE_MS     250
+#define GATE_TIMEOUT_MS   10000
+
+// LCD 20x4
+#define LCD_ADDR          0x27     // thử 0x3F nếu không lên
+#define LCD_COLS          20
+#define LCD_ROWS          4
+
+LiquidCrystal_I2C lcd(LCD_ADDR, LCD_COLS, LCD_ROWS);
+
+// =======================================================
+// ================= MQTT CONFIG (HIVEMQ) =================
+// =======================================================
+
+// === WiFi ===
+static const char* WIFI_SSID = "your wifi id";
+static const char* WIFI_PASS = "your wifi pass";  // WiFi không mật khẩu => để ""
+
+// === HiveMQ Cloud ===
+static const char* MQTT_HOST = "3e44af46fcbc4b499f7a4195bb1eb114.s1.eu.hivemq.cloud"; //on hiveMQ
+static const int   MQTT_PORT = 8883;
+
+// !!! điền đúng credentials !!!
+static const char* MQTT_USER = "duc1234";
+static const char* MQTT_PASS = "Nam123vn";
+
+// Device ID
+static const char* DEVICE_ID = "esp32_parking_01";
+
+// Topics
+static char TOPIC_TELEMETRY[96];
+static char TOPIC_STATUS[96];
+static char TOPIC_PING[96];
+static char TOPIC_CMD_GATE[96]; // OPEN/CLOSE/AUTO
+static char TOPIC_CMD_MODE[96]; // MANUAL/AUTO
+static char TOPIC_CMD_BUZZ[96]; // ON/OFF/MUTE:sec  (mới)
+
+WiFiClientSecure espClient;
+PubSubClient mqtt(espClient);
+
+// ===== timing (non-block) =====
+static uint32_t lastWifiAttemptMs = 0;
+static uint32_t lastMqttAttemptMs = 0;
+static uint32_t lastTelePubMs     = 0;
+static uint32_t lastPingPubMs     = 0;
+
+#define WIFI_RETRY_MS     5000
+#define MQTT_RETRY_MS     5000
+#define TELE_PUB_MS       2000
+#define PING_PUB_MS       5000
+
+static bool g_wifi_ok = false;
+static bool g_mqtt_ok = false;
+
+// =======================================================
+// ===================== GLOBAL STATE =====================
+// =======================================================
+DHTesp dht;
+Servo  servo;
+
+static uint32_t lastDhtMs  = 0;
+static uint32_t lastMqMs   = 0;
+static uint32_t lastLcdMs  = 0;
+
+static float    g_tempC = NAN;
+static float    g_hum   = NAN;
+
+static uint16_t g_gas_raw = 0;   // 0..4095
+static uint16_t g_gas     = 0;   // 0..500 (lọc)
+
+// alarm flags
+static bool g_alarm_temp = false;
+static bool g_alarm_gas  = false;
+static bool g_alarm_any  = false;
+
+// ===== Buzzer mute từ Node-RED (mới) =====
+static bool     g_buzz_muted = false;    // OFF => true
+static uint32_t g_mute_until_ms = 0;     // 0 = mute vô thời hạn hoặc đang ON
+
+// ===== Gate state machine =====
+enum GateState { GATE_CLOSED = 0, GATE_OPEN = 1 };
+enum GateMode  { MODE_AUTO = 0, MODE_ENTRY = 1, MODE_EXIT = 2 };
+
+static GateState g_gate_state = GATE_CLOSED;
+static GateMode  g_gate_mode  = MODE_AUTO;
+static bool      g_seen_second = false;
+static uint32_t  g_gate_open_ms = 0;
+
+// để tránh write servo liên tục
+static GateState g_last_servo_cmd = (GateState)255;
+
+// ===== Manual override từ MQTT =====
+static bool      g_manual_mode = false;       // true=manual
+static GateState g_manual_gate = GATE_CLOSED; // OPEN/CLOSE khi manual
+
+// =======================================================
+// ====================== HELPERS =========================
+// =======================================================
+
+static void set_led(uint8_t pin, bool on)
+{
+#if LED_ACTIVE_HIGH
+  digitalWrite(pin, on ? HIGH : LOW);
+#else
+  digitalWrite(pin, on ? LOW : HIGH);
+#endif
+}
+
+static bool ir_detect(uint8_t pin)
+{
+  int st = digitalRead(pin);
+#if IR_ACTIVE_LOW
+  return (st == LOW);
+#else
+  return (st == HIGH);
+#endif
+}
+
+static void servo_apply(GateState st)
+{
+  if (g_last_servo_cmd == st) return;
+  g_last_servo_cmd = st;
+
+  if (st == GATE_OPEN)  servo.writeMicroseconds(SERVO_OPEN_US);
+  else                  servo.writeMicroseconds(SERVO_CLOSE_US);
+}
+
+static uint16_t mq_raw_to_gas_0_500(uint16_t raw4095)
+{
+  return (uint16_t)((uint32_t)raw4095 * 500u / 4095u);
+}
+
+static void lcd_print_line(uint8_t row, const char* text)
+{
+  char buf[LCD_COLS + 1];
+  size_t len = strlen(text);
+  if (len > LCD_COLS) len = LCD_COLS;
+
+  memcpy(buf, text, len);
+  for (size_t i = len; i < LCD_COLS; i++) buf[i] = ' ';
+  buf[LCD_COLS] = '\0';
+
+  lcd.setCursor(0, row);
+  lcd.print(buf);
+}
+
+static void buzzer_set(bool on)
+{
+#if BUZZ_ACTIVE_HIGH
+  digitalWrite(PIN_BUZZER, on ? HIGH : LOW);
+#else
+  digitalWrite(PIN_BUZZER, on ? LOW : HIGH);
+#endif
+}
+
+// =======================================================
+// ==================== SENSOR UPDATE =====================
+// =======================================================
+static void update_dht()
+{
+  uint32_t now = millis();
+  if (now - lastDhtMs < DHT_READ_MS) return;
+  lastDhtMs = now;
+
+  float h = dht.getHumidity();
+  float t = dht.getTemperature();
+
+  if (!isnan(h)) g_hum = h;
+  if (!isnan(t)) g_tempC = t;
+}
+
+static void update_mq()
+{
+  uint32_t now = millis();
+  if (now - lastMqMs < MQ_READ_MS) return;
+  lastMqMs = now;
+
+  uint16_t raw = analogRead(PIN_MQ_AO);
+  uint16_t gas_new = mq_raw_to_gas_0_500(raw);
+
+  g_gas_raw = raw;
+  g_gas = (uint16_t)((g_gas * 7u + gas_new) / 8u); // IIR
+}
+
+static void update_alarm_flags()
+{
+  g_alarm_temp = (!isnan(g_tempC) && (g_tempC > TEMP_THRESHOLD_C));
+
+  if (!g_alarm_gas)
+  {
+    if (g_gas >= GAS_THRESHOLD) g_alarm_gas = true;
+  }
+  else
+  {
+    if ((int)g_gas + GAS_HYST < GAS_THRESHOLD) g_alarm_gas = false;
+  }
+
+  g_alarm_any = (g_alarm_temp || g_alarm_gas);
+}
+
+// =======================================================
+// =================== PARKING + GATE =====================
+// =======================================================
+static void update_parking_outputs(bool occ1, bool occ2, bool occ3, bool occ4)
+{
+  // LED báo chỗ trống: trống => sáng
+  set_led(PIN_LED_S1, !occ1);
+  set_led(PIN_LED_S2, !occ2);
+  set_led(PIN_LED_S3, !occ3);
+  set_led(PIN_LED_S4, !occ4);
+}
+
+static void update_gate(bool occ1, bool occ2, bool occ3, bool occ4)
+{
+  bool sIn  = ir_detect(PIN_IR_IN);
+  bool sOut = ir_detect(PIN_IR_OUT);
+  bool full = (occ1 && occ2 && occ3 && occ4);
+
+  // Alarm => mở cổng (ưu tiên an toàn)
+  if (g_alarm_any)
+  {
+    g_gate_state = GATE_OPEN;
+    g_gate_mode  = MODE_AUTO;
+    g_gate_open_ms = millis();
+    servo_apply(GATE_OPEN);
+    return;
+  }
+
+  // MANUAL từ MQTT
+  if (g_manual_mode)
+  {
+    g_gate_state = g_manual_gate;
+    g_gate_mode  = MODE_AUTO;
+    servo_apply(g_manual_gate);
+    return;
+  }
+
+  // timeout nếu mở quá lâu
+  if (g_gate_state == GATE_OPEN)
+  {
+    if (millis() - g_gate_open_ms > GATE_TIMEOUT_MS)
+    {
+      g_gate_state = GATE_CLOSED;
+      g_gate_mode  = MODE_AUTO;
+      g_seen_second = false;
+      servo_apply(GATE_CLOSED);
+      return;
+    }
+  }
+
+  if (g_gate_state == GATE_CLOSED)
+  {
+    // ENTRY
+    if (sIn && !sOut)
+    {
+      if (!full)
+      {
+        g_gate_state = GATE_OPEN;
+        g_gate_mode  = MODE_ENTRY;
+        g_seen_second = false;
+        g_gate_open_ms = millis();
+        servo_apply(GATE_OPEN);
+      }
+      else
+      {
+        servo_apply(GATE_CLOSED);
+      }
+    }
+    // EXIT
+    else if (sOut && !sIn)
+    {
+      g_gate_state = GATE_OPEN;
+      g_gate_mode  = MODE_EXIT;
+      g_seen_second = false;
+      g_gate_open_ms = millis();
+      servo_apply(GATE_OPEN);
+    }
+    else
+    {
+      servo_apply(GATE_CLOSED);
+    }
+  }
+  else // GATE_OPEN
+  {
+    if (g_gate_mode == MODE_ENTRY)
+    {
+      // IN -> OUT -> OUT nhả => close
+      if (!g_seen_second)
+      {
+        if (sOut) g_seen_second = true;
+      }
+      else
+      {
+        if (!sOut)
+        {
+          g_gate_state = GATE_CLOSED;
+          g_gate_mode  = MODE_AUTO;
+          g_seen_second = false;
+          servo_apply(GATE_CLOSED);
+        }
+      }
+    }
+    else if (g_gate_mode == MODE_EXIT)
+    {
+      // OUT -> IN -> IN nhả => close
+      if (!g_seen_second)
+      {
+        if (sIn) g_seen_second = true;
+      }
+      else
+      {
+        if (!sIn)
+        {
+          g_gate_state = GATE_CLOSED;
+          g_gate_mode  = MODE_AUTO;
+          g_seen_second = false;
+          servo_apply(GATE_CLOSED);
+        }
+      }
+    }
+    else
+    {
+      g_gate_state = GATE_CLOSED;
+      g_gate_mode  = MODE_AUTO;
+      g_seen_second = false;
+      servo_apply(GATE_CLOSED);
+    }
+  }
+}
+
+// =======================================================
+// ======================= LCD UI =========================
+// =======================================================
+static void update_lcd(bool occ1, bool occ2, bool occ3, bool occ4)
+{
+  uint32_t now = millis();
+  if (now - lastLcdMs < LCD_UPDATE_MS) return;
+  lastLcdMs = now;
+
+  bool sIn  = ir_detect(PIN_IR_IN);
+  bool sOut = ir_detect(PIN_IR_OUT);
+
+  int used = (int)occ1 + (int)occ2 + (int)occ3 + (int)occ4;
+  int freeSlots = 4 - used;
+
+  char l0[32], l1[32], l2[32], l3[32];
+
+  if (isnan(g_tempC) || isnan(g_hum))
+    snprintf(l0, sizeof(l0), "T:--.-C  H:--%%");
+  else
+    snprintf(l0, sizeof(l0), "T:%4.1fC  H:%2.0f%%", g_tempC, g_hum);
+
+  // LCD line 1: bỏ hiển thị alarm A:TG
+  snprintf(l1, sizeof(l1), "Gas:%3u B:%c W:%d",
+           (unsigned)g_gas,
+           g_buzz_muted ? '0' : '1',
+           g_wifi_ok ? 1 : 0);
+
+  const char* gateStr = (g_gate_state == GATE_OPEN) ? "OPEN " : "CLOSE";
+  snprintf(l2, sizeof(l2), "Gate:%s IN:%d O:%d %c",
+           gateStr, sIn ? 1 : 0, sOut ? 1 : 0, g_manual_mode ? 'M' : 'A');
+
+  snprintf(l3, sizeof(l3),
+           "S1:%c S2:%c S3:%c S4:%c F%d",
+           occ1 ? 'X' : 'F',
+           occ2 ? 'X' : 'F',
+           occ3 ? 'X' : 'F',
+           occ4 ? 'X' : 'F',
+           freeSlots);
+
+  lcd_print_line(0, l0);
+  lcd_print_line(1, l1);
+  lcd_print_line(2, l2);
+  lcd_print_line(3, l3);
+}
+
+
+// =======================================================
+// =================== MQTT HANDLERS ======================
+// =======================================================
+
+static void mqtt_callback(char* topic, byte* payload, unsigned int length)
+{
+  String msg;
+  msg.reserve(length + 1);
+  for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
+  msg.trim();
+
+  Serial.printf("[MQTT] RX topic=%s msg=%s\n", topic, msg.c_str());
+
+  // --- Buzzer command (mới) ---
+  // ON / OFF / MUTE:10
+  if (strcmp(topic, TOPIC_CMD_BUZZ) == 0)
+  {
+    if (msg.equalsIgnoreCase("ON"))
+    {
+      g_buzz_muted = false;
+      g_mute_until_ms = 0;
+    }
+    else if (msg.equalsIgnoreCase("OFF"))
+    {
+      g_buzz_muted = true;      // tắt vô thời hạn
+      g_mute_until_ms = 0;
+    }
+    else if (msg.startsWith("MUTE:"))
+    {
+      int sec = msg.substring(5).toInt();
+      if (sec <= 0) sec = 10;
+      g_buzz_muted = true;
+      g_mute_until_ms = millis() + (uint32_t)sec * 1000UL;
+    }
+    return;
+  }
+
+  if (strcmp(topic, TOPIC_CMD_MODE) == 0)
+  {
+    if (msg.equalsIgnoreCase("AUTO"))   g_manual_mode = false;
+    if (msg.equalsIgnoreCase("MANUAL")) g_manual_mode = true;
+    return;
+  }
+
+  if (strcmp(topic, TOPIC_CMD_GATE) == 0)
+  {
+    if (msg.equalsIgnoreCase("AUTO"))
+    {
+      g_manual_mode = false;
+      return;
+    }
+
+    g_manual_mode = true;
+    if (msg.equalsIgnoreCase("OPEN"))  g_manual_gate = GATE_OPEN;
+    if (msg.equalsIgnoreCase("CLOSE")) g_manual_gate = GATE_CLOSED;
+    return;
+  }
+}
+
+static void wifi_tick()
+{
+  wl_status_t st = WiFi.status();
+  g_wifi_ok = (st == WL_CONNECTED);
+
+  if (g_wifi_ok) return;
+
+  uint32_t now = millis();
+  if (now - lastWifiAttemptMs < WIFI_RETRY_MS) return;
+  lastWifiAttemptMs = now;
+
+  Serial.println("[WiFi] reconnecting...");
+  WiFi.mode(WIFI_STA);
+  if (WIFI_PASS == nullptr || strlen(WIFI_PASS) == 0) WiFi.begin(WIFI_SSID);
+  else WiFi.begin(WIFI_SSID, WIFI_PASS);
+}
+
+static void mqtt_tick()
+{
+  g_mqtt_ok = mqtt.connected();
+
+  if (!g_wifi_ok)
+  {
+    if (g_mqtt_ok) mqtt.disconnect();
+    g_mqtt_ok = false;
+    return;
+  }
+
+  if (g_mqtt_ok)
+  {
+    mqtt.loop();
+    return;
+  }
+
+  uint32_t now = millis();
+  if (now - lastMqttAttemptMs < MQTT_RETRY_MS) return;
+  lastMqttAttemptMs = now;
+
+  // TLS test nhanh: bỏ verify chứng chỉ
+  espClient.setInsecure();
+
+  String clientID = String("ESP32-") + DEVICE_ID + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+
+  Serial.printf("[MQTT] connecting host=%s:%d id=%s\n", MQTT_HOST, MQTT_PORT, clientID.c_str());
+
+  bool ok = mqtt.connect(
+    clientID.c_str(),
+    MQTT_USER, MQTT_PASS,
+    TOPIC_STATUS, 1, true,
+    "offline"
+  );
+
+  if (ok)
+  {
+    g_mqtt_ok = true;
+    Serial.println("[MQTT] connected");
+
+    mqtt.subscribe(TOPIC_CMD_GATE);
+    mqtt.subscribe(TOPIC_CMD_MODE);
+    mqtt.subscribe(TOPIC_CMD_BUZZ); // (mới)
+
+    mqtt.publish(TOPIC_STATUS, "online", true); // retained
+  }
+  else
+  {
+    Serial.printf("[MQTT] connect FAIL, state=%d\n", mqtt.state());
+  }
+}
+
+static void publish_ping()
+{
+  if (!g_mqtt_ok) return;
+
+  uint32_t now = millis();
+  if (now - lastPingPubMs < PING_PUB_MS) return;
+  lastPingPubMs = now;
+
+  bool ok = mqtt.publish(TOPIC_PING, "CÒN NHẬN NHA ANH EM", false);
+  Serial.printf("[MQTT] pub %s => %s\n", TOPIC_PING, ok ? "OK" : "FAIL");
+}
+
+static void publish_telemetry(bool occ1, bool occ2, bool occ3, bool occ4)
+{
+  if (!g_mqtt_ok) return;
+
+  uint32_t now = millis();
+  if (now - lastTelePubMs < TELE_PUB_MS) return;
+  lastTelePubMs = now;
+
+  bool sIn  = ir_detect(PIN_IR_IN);
+  bool sOut = ir_detect(PIN_IR_OUT);
+
+  int used = (int)occ1 + (int)occ2 + (int)occ3 + (int)occ4;
+  int freeSlots = 4 - used;
+
+  StaticJsonDocument<512> doc;
+  doc["id"] = DEVICE_ID;
+  doc["ms"] = (uint32_t)millis();
+
+  if (!isnan(g_tempC)) doc["tempC"] = roundf(g_tempC * 10.0f) / 10.0f;
+  if (!isnan(g_hum))   doc["hum"]   = (int)roundf(g_hum);
+
+  doc["gas_raw"] = g_gas_raw;
+  doc["gas"]     = g_gas;
+
+  doc["alarm_temp"] = g_alarm_temp;
+  doc["alarm_gas"]  = g_alarm_gas;
+  doc["buzz_muted"] = g_buzz_muted; // (mới)
+
+  JsonArray slot = doc.createNestedArray("slot");
+  slot.add(occ1 ? 1 : 0);
+  slot.add(occ2 ? 1 : 0);
+  slot.add(occ3 ? 1 : 0);
+  slot.add(occ4 ? 1 : 0);
+
+  doc["used"] = used;
+  doc["free"] = freeSlots;
+
+  doc["gate"]   = (g_gate_state == GATE_OPEN) ? "OPEN" : "CLOSE";
+  doc["manual"] = g_manual_mode;
+  doc["ir_in"]  = sIn ? 1 : 0;
+  doc["ir_out"] = sOut ? 1 : 0;
+  doc["rssi"]   = WiFi.RSSI();
+
+  char buf[512];
+  size_t n = serializeJson(doc, buf, sizeof(buf));
+
+  bool ok = mqtt.publish(TOPIC_TELEMETRY, (uint8_t*)buf, n, false);
+
+  Serial.printf("[MQTT] pub %s (%u bytes) => %s\n",
+                TOPIC_TELEMETRY, (unsigned)n, ok ? "OK" : "FAIL");
+
+  if (!ok)
+  {
+    Serial.printf("[MQTT] publish FAIL, mqtt.state=%d\n", mqtt.state());
+  }
+}
+
+// =======================================================
+// ========================== SETUP =======================
+// =======================================================
+void setup()
+{
+  Serial.begin(115200);
+  delay(200);
+
+  snprintf(TOPIC_TELEMETRY, sizeof(TOPIC_TELEMETRY), "parking/%s/telemetry", DEVICE_ID);
+  snprintf(TOPIC_STATUS,    sizeof(TOPIC_STATUS),    "parking/%s/status",    DEVICE_ID);
+  snprintf(TOPIC_PING,      sizeof(TOPIC_PING),      "parking/%s/ping",      DEVICE_ID);
+  snprintf(TOPIC_CMD_GATE,  sizeof(TOPIC_CMD_GATE),  "parking/%s/cmd/gate",  DEVICE_ID);
+  snprintf(TOPIC_CMD_MODE,  sizeof(TOPIC_CMD_MODE),  "parking/%s/cmd/mode",  DEVICE_ID);
+  snprintf(TOPIC_CMD_BUZZ,  sizeof(TOPIC_CMD_BUZZ),  "parking/%s/cmd/buzzer",DEVICE_ID); // (mới)
+
+  // IR inputs
+  pinMode(PIN_IR_S1, INPUT);
+  pinMode(PIN_IR_S2, INPUT);
+  pinMode(PIN_IR_S3, INPUT);
+  pinMode(PIN_IR_S4, INPUT);
+  pinMode(PIN_IR_IN, INPUT);
+  pinMode(PIN_IR_OUT, INPUT);
+
+  // LEDs outputs
+  pinMode(PIN_LED_S1, OUTPUT);
+  pinMode(PIN_LED_S2, OUTPUT);
+  pinMode(PIN_LED_S3, OUTPUT);
+  pinMode(PIN_LED_S4, OUTPUT);
+
+  // BUZZER output (mới)
+  pinMode(PIN_BUZZER, OUTPUT);
+  buzzer_set(false);
+
+  // MQ analog
+  analogReadResolution(12);
+  analogSetAttenuation(ADC_11db);
+  analogSetPinAttenuation(PIN_MQ_AO, ADC_11db);
+
+  // DHT
+  dht.setup(PIN_DHT, DHTesp::DHT11);
+
+  // Servo
+  servo.setPeriodHertz(50);
+  servo.attach(PIN_SERVO, 500, 2500);
+  g_gate_state = GATE_CLOSED;
+  servo_apply(GATE_CLOSED);
+
+  // LCD
+  Wire.begin(I2C_SDA, I2C_SCL);
+  lcd.init();
+  lcd.backlight();
+  lcd_print_line(0, "ESP32 PARKING +IoT");
+  lcd_print_line(1, "Init WiFi/MQTT ... ");
+  lcd_print_line(2, "Sub: gate/mode/bz ");
+  lcd_print_line(3, "Pub: telemetry/ping");
+
+  // MQTT
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setCallback(mqtt_callback);
+
+  // QUAN TRỌNG: tăng buffer để không kẹt telemetry
+  mqtt.setBufferSize(1024);
+  mqtt.setKeepAlive(30);
+
+  // Start WiFi (non-block)
+  WiFi.mode(WIFI_STA);
+  if (WIFI_PASS == nullptr || strlen(WIFI_PASS) == 0) WiFi.begin(WIFI_SSID);
+  else WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+  Serial.println("=== ESP32 Parking HW + MQTT (HiveMQ) ===");
+  Serial.print("Telemetry: "); Serial.println(TOPIC_TELEMETRY);
+  Serial.print("Ping     : "); Serial.println(TOPIC_PING);
+  Serial.print("Cmd gate : "); Serial.println(TOPIC_CMD_GATE);
+  Serial.print("Cmd mode : "); Serial.println(TOPIC_CMD_MODE);
+  Serial.print("Cmd buzz : "); Serial.println(TOPIC_CMD_BUZZ);
+}
+
+// =======================================================
+// =========================== LOOP =======================
+// =======================================================
+void loop()
+{
+  wifi_tick();
+  mqtt_tick();
+
+  update_dht();
+  update_mq();
+  update_alarm_flags();
+
+  // auto unmute nếu đang MUTE:sec và hết thời gian
+  if (g_buzz_muted && g_mute_until_ms != 0 && (int32_t)(millis() - g_mute_until_ms) >= 0)
+  {
+    g_buzz_muted = false;
+    g_mute_until_ms = 0;
+  }
+
+  // buzzer kêu khi có alarm và không bị tắt
+  buzzer_set(g_alarm_any && !g_buzz_muted);
+
+  bool occ1 = ir_detect(PIN_IR_S1);
+  bool occ2 = ir_detect(PIN_IR_S2);
+  bool occ3 = ir_detect(PIN_IR_S3);
+  bool occ4 = ir_detect(PIN_IR_S4);
+
+  update_parking_outputs(occ1, occ2, occ3, occ4);
+  update_gate(occ1, occ2, occ3, occ4);
+  update_lcd(occ1, occ2, occ3, occ4);
+
+  publish_ping();
+  publish_telemetry(occ1, occ2, occ3, occ4);
+
+  delay(50);
+}
