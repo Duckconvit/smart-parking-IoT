@@ -1,0 +1,1168 @@
+[
+    {
+        "id": "36e41cd593c447a8",
+        "type": "tab",
+        "label": "Parking",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "1293e01360fdd90e",
+        "type": "mqtt in",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "topic": "parking/esp32_parking_01/telemetry",
+        "qos": "0",
+        "datatype": "auto-detect",
+        "broker": "ed96e13f2437c5eb",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 400,
+        "y": 220,
+        "wires": [
+            [
+                "ab970861263685c2",
+                "e9a5a2393071c9ed"
+            ]
+        ]
+    },
+    {
+        "id": "ab970861263685c2",
+        "type": "debug",
+        "z": "36e41cd593c447a8",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 680,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "afdfbadc173811a6",
+        "type": "ui_gauge",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "group": "a56f8967af78bfb3",
+        "order": 1,
+        "width": 5,
+        "height": 4,
+        "gtype": "gage",
+        "title": "Nhiệt độ",
+        "label": "°C",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "60",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 1020,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "6cf883d69e613ec0",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function 7",
+        "func": "// function 7: Nhiệt độ\nmsg.topic = \"Temp\";\nmsg.payload = Number(msg.payload.tempC);   // đổi key nếu bạn đang dùng tên khác\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 780,
+        "y": 160,
+        "wires": [
+            [
+                "afdfbadc173811a6",
+                "714b74d7f8c08b39"
+            ]
+        ]
+    },
+    {
+        "id": "fda862e687e8f087",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function 8",
+        "func": "// function 8: Độ ẩm\nmsg.topic = \"Hum\";\nmsg.payload = Number(msg.payload.hum);    // đổi key nếu bạn đang dùng tên khác\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 780,
+        "y": 200,
+        "wires": [
+            [
+                "c89345bd13d8d7d0",
+                "714b74d7f8c08b39"
+            ]
+        ]
+    },
+    {
+        "id": "c89345bd13d8d7d0",
+        "type": "ui_gauge",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "group": "a56f8967af78bfb3",
+        "order": 2,
+        "width": 5,
+        "height": 4,
+        "gtype": "gage",
+        "title": "Độ ẩm",
+        "label": "%",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "100",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 1010,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "300afc9e2234f4e7",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function 9",
+        "func": "// SW1: OFF->AUTO, ON->MANUAL\nmsg.topic = \"parking/esp32_parking_01/cmd/mode\";\nmsg.payload = msg.payload ? \"MANUAL\" : \"AUTO\";\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 580,
+        "y": 560,
+        "wires": [
+            [
+                "0bcd50705ee4d826"
+            ]
+        ]
+    },
+    {
+        "id": "60dded6ec6825bdd",
+        "type": "ui_switch",
+        "z": "36e41cd593c447a8",
+        "name": "Button1",
+        "label": "SW1 Mode",
+        "tooltip": "",
+        "group": "a56f8967af78bfb3",
+        "order": 6,
+        "width": 5,
+        "height": 1,
+        "passthru": true,
+        "decouple": "false",
+        "topic": "topic",
+        "topicType": "msg",
+        "style": "",
+        "onvalue": "true",
+        "onvalueType": "bool",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "false",
+        "offvalueType": "bool",
+        "officon": "",
+        "offcolor": "",
+        "animate": false,
+        "className": "",
+        "x": 400,
+        "y": 560,
+        "wires": [
+            [
+                "300afc9e2234f4e7"
+            ]
+        ]
+    },
+    {
+        "id": "1f6c1cde4e20d61d",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function 10",
+        "func": "const isManual = flow.get(\"manual\") === true;\nconst wantOpen = !!msg.payload;\n\nif (!isManual) {\n    // không cho điều khiển\n    const notify = { payload: \"Đang AUTO nên không điều khiển Gate. Bật MANUAL trước.\" };\n    const reset = { payload: false }; // trả SW2 về OFF\n    return [null, notify, reset];\n}\n\nconst mqtt = {\n    topic: \"parking/esp32_parking_01/cmd/gate\",\n    payload: wantOpen ? \"OPEN\" : \"CLOSE\"\n};\n\nreturn [mqtt, null, null];\n",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 590,
+        "y": 620,
+        "wires": [
+            [
+                "0bcd50705ee4d826"
+            ],
+            [
+                "f79d3ece5c5a1a93"
+            ],
+            [
+                "b8e12010d48cea6f"
+            ]
+        ]
+    },
+    {
+        "id": "f79d3ece5c5a1a93",
+        "type": "ui_switch",
+        "z": "36e41cd593c447a8",
+        "name": "Button2",
+        "label": "SW2 Gate",
+        "tooltip": "",
+        "group": "a56f8967af78bfb3",
+        "order": 9,
+        "width": 5,
+        "height": 1,
+        "passthru": false,
+        "decouple": "false",
+        "topic": "topic",
+        "topicType": "msg",
+        "style": "",
+        "onvalue": "true",
+        "onvalueType": "bool",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "false",
+        "offvalueType": "bool",
+        "officon": "",
+        "offcolor": "",
+        "animate": false,
+        "className": "",
+        "x": 400,
+        "y": 620,
+        "wires": [
+            [
+                "1f6c1cde4e20d61d"
+            ]
+        ]
+    },
+    {
+        "id": "e9a5a2393071c9ed",
+        "type": "json",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 610,
+        "y": 320,
+        "wires": [
+            [
+                "ac0f39edaa150e45",
+                "29dd93cee93c4308",
+                "895a90914522b658",
+                "f775808e299bdfc0",
+                "c86a5b60dbc0f722",
+                "446f2c7bb1d560c6",
+                "cf0325f825fd5c0d",
+                "5af8189fadf4313c",
+                "d7341e32ac770a5e",
+                "217b0f53e3925e3c",
+                "6cf883d69e613ec0",
+                "fda862e687e8f087"
+            ]
+        ]
+    },
+    {
+        "id": "0bcd50705ee4d826",
+        "type": "mqtt out",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "topic": "",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "ed96e13f2437c5eb",
+        "x": 650,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "ac0f39edaa150e45",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "cache_manual",
+        "func": "// Lưu trạng thái manual để SW2 biết có được phép điều khiển không\nflow.set(\"manual\", !!msg.payload.manual);\nreturn null;   // node này chỉ lưu, không phát đi đâu\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1020,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "b8e12010d48cea6f",
+        "type": "ui_toast",
+        "z": "36e41cd593c447a8",
+        "position": "top right",
+        "displayTime": "3",
+        "highlight": "",
+        "sendall": true,
+        "outputs": 0,
+        "ok": "OK",
+        "cancel": "",
+        "raw": false,
+        "className": "",
+        "topic": "",
+        "name": "Notify",
+        "x": 770,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "aac4a581d2c2584b",
+        "type": "ui_gauge",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "group": "a56f8967af78bfb3",
+        "order": 3,
+        "width": 5,
+        "height": 4,
+        "gtype": "gage",
+        "title": "MQ (Gas)",
+        "label": "ppm",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "80",
+        "colors": [
+            "#93a2a5",
+            "#5f4f63",
+            "#6d1fad"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 1200,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "29dd93cee93c4308",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "gas",
+        "func": "// gas: MQ\nmsg.topic = \"Gas\";\nmsg.payload = Number(msg.payload.gas);    // đổi key nếu bạn đang dùng tên khác\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 990,
+        "y": 380,
+        "wires": [
+            [
+                "aac4a581d2c2584b",
+                "714b74d7f8c08b39"
+            ]
+        ]
+    },
+    {
+        "id": "c12144ab9691d33c",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 4,
+        "group": "a56f8967af78bfb3",
+        "width": 8,
+        "height": 1,
+        "label": "S1",
+        "labelPlacement": "right",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ff0000",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#008000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 480,
+        "wires": []
+    },
+    {
+        "id": "91ab657ec2705d09",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 7,
+        "group": "a56f8967af78bfb3",
+        "width": 8,
+        "height": 1,
+        "label": "S2",
+        "labelPlacement": "right",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ff0000",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#008000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "976bce9d8827d667",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 10,
+        "group": "a56f8967af78bfb3",
+        "width": 8,
+        "height": 1,
+        "label": "S3",
+        "labelPlacement": "right",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ff0000",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#008000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 560,
+        "wires": []
+    },
+    {
+        "id": "8992ea87d70ab35e",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 13,
+        "group": "a56f8967af78bfb3",
+        "width": 8,
+        "height": 1,
+        "label": "S4",
+        "labelPlacement": "right",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ff0000",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#008000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "895a90914522b658",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "slot1_free",
+        "func": "let s = msg.payload.slot || [0, 0, 0, 0];\nmsg.payload = (s[0] == 0);   // true nếu TRỐNG\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 480,
+        "wires": [
+            [
+                "c12144ab9691d33c"
+            ]
+        ]
+    },
+    {
+        "id": "f775808e299bdfc0",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "slot2_free",
+        "func": "let s = msg.payload.slot || [0, 0, 0, 0];\nmsg.payload = (s[1] == 0);   // true nếu TRỐNG\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 520,
+        "wires": [
+            [
+                "91ab657ec2705d09"
+            ]
+        ]
+    },
+    {
+        "id": "c86a5b60dbc0f722",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "slot3_free",
+        "func": "let s = msg.payload.slot || [0, 0, 0, 0];\nmsg.payload = (s[2] == 0);   // true nếu TRỐNG\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 560,
+        "wires": [
+            [
+                "976bce9d8827d667"
+            ]
+        ]
+    },
+    {
+        "id": "446f2c7bb1d560c6",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "slot4_free",
+        "func": "let s = msg.payload.slot || [0, 0, 0, 0];\nmsg.payload = (s[3] == 0);   // true nếu TRỐNG\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 600,
+        "wires": [
+            [
+                "8992ea87d70ab35e"
+            ]
+        ]
+    },
+    {
+        "id": "a3b57fb2468463ef",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 15,
+        "group": "a56f8967af78bfb3",
+        "width": 7,
+        "height": 1,
+        "label": "Gate",
+        "labelPlacement": "left",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ffffff",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#4400ff",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 760,
+        "wires": []
+    },
+    {
+        "id": "cc5a3dad32a90a0e",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 17,
+        "group": "a56f8967af78bfb3",
+        "width": 7,
+        "height": 1,
+        "label": "Manual",
+        "labelPlacement": "left",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ffffff",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#2b00ff",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "cf0325f825fd5c0d",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function_gate_open",
+        "func": "msg.payload = (msg.payload.gate === \"OPEN\");\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 990,
+        "y": 760,
+        "wires": [
+            [
+                "a3b57fb2468463ef"
+            ]
+        ]
+    },
+    {
+        "id": "5af8189fadf4313c",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function_manual_led",
+        "func": "msg.payload = !!msg.payload.manual;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 800,
+        "wires": [
+            [
+                "cc5a3dad32a90a0e"
+            ]
+        ]
+    },
+    {
+        "id": "4f246432cbe36ed0",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 18,
+        "group": "a56f8967af78bfb3",
+        "width": 7,
+        "height": 1,
+        "label": "Alarm TEMP",
+        "labelPlacement": "left",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ffffff",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#ff0000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 880,
+        "wires": []
+    },
+    {
+        "id": "05d9452f22165747",
+        "type": "ui_led",
+        "z": "36e41cd593c447a8",
+        "order": 20,
+        "group": "a56f8967af78bfb3",
+        "width": 7,
+        "height": 1,
+        "label": "Alarm GAS",
+        "labelPlacement": "left",
+        "labelAlignment": "left",
+        "colorForValue": [
+            {
+                "color": "#ffffff",
+                "value": "false",
+                "valueType": "bool"
+            },
+            {
+                "color": "#ff0000",
+                "value": "true",
+                "valueType": "bool"
+            }
+        ],
+        "allowColorForValueInMessage": false,
+        "shape": "circle",
+        "showGlow": true,
+        "name": "",
+        "x": 1190,
+        "y": 920,
+        "wires": []
+    },
+    {
+        "id": "d7341e32ac770a5e",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "alarm_temp",
+        "func": "msg.payload = !!msg.payload.alarm_temp;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 970,
+        "y": 880,
+        "wires": [
+            [
+                "4f246432cbe36ed0"
+            ]
+        ]
+    },
+    {
+        "id": "217b0f53e3925e3c",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "alarm_gas",
+        "func": "msg.payload = !!msg.payload.alarm_gas;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 970,
+        "y": 920,
+        "wires": [
+            [
+                "05d9452f22165747"
+            ]
+        ]
+    },
+    {
+        "id": "9bf7e452b79fbdfc",
+        "type": "mqtt in",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "topic": "parking/esp32_parking_01/telemetry",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "ed96e13f2437c5eb",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 400,
+        "y": 1020,
+        "wires": [
+            [
+                "bb69be4a5fd08ca3"
+            ]
+        ]
+    },
+    {
+        "id": "bb69be4a5fd08ca3",
+        "type": "json",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 670,
+        "y": 1020,
+        "wires": [
+            [
+                "2ccf4441963989df",
+                "05803dae3f2b96ab"
+            ]
+        ]
+    },
+    {
+        "id": "2ccf4441963989df",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function (latest)",
+        "func": "let p = msg.payload;          // object telemetry\nlet id = p.id || \"unknown\";\n\nmsg.method = \"PUT\";\nmsg.url = \"https://iotparking-system-default-rtdb.asia-southeast1.firebasedatabase.app/parking/\"\n    + id + \"/latest.json\";\n\nmsg.payload = p;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 860,
+        "y": 1020,
+        "wires": [
+            [
+                "c52575ffcb7943e7"
+            ]
+        ]
+    },
+    {
+        "id": "05803dae3f2b96ab",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function (logs)",
+        "func": "let p = msg.payload;\nlet id = p.id || \"unknown\";\n\nconst ts = Date.now();\n\n// Tạo chuỗi thời gian theo múi giờ Việt Nam (Asia/Ho_Chi_Minh)\nconst dt = new Date(ts);\nconst fmt = new Intl.DateTimeFormat(\"sv-SE\", {\n    timeZone: \"Asia/Ho_Chi_Minh\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", second: \"2-digit\",\n    hour12: false\n});\n\n// fmt.format(dt) ra dạng: \"2026-01-14 16:37:10\"\nconst s = fmt.format(dt).replace(\" \", \"_\").replace(/:/g, \"-\");\n// => \"2026-01-14_16-37-10\"\n\n// thêm mili-giây để không trùng key\nconst ms3 = String(ts % 1000).padStart(3, \"0\");\nconst key = `${s}-${ms3}`;  // \"2026-01-14_16-37-10-123\"\n\n// Lưu thêm thời gian đọc được trong record (tùy bạn)\np.ts = ts;\np.time_vn = key;\n\nmsg.method = \"PUT\";\nmsg.url = \"https://iotparking-system-default-rtdb.asia-southeast1.firebasedatabase.app/parking/\"\n    + id + \"/logs/\" + key + \".json\";\n\nmsg.payload = p;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 860,
+        "y": 1080,
+        "wires": [
+            [
+                "21f82d16a33ce875"
+            ]
+        ]
+    },
+    {
+        "id": "c52575ffcb7943e7",
+        "type": "http request",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1050,
+        "y": 1020,
+        "wires": [
+            [
+                "20d84f0f216c2740"
+            ]
+        ]
+    },
+    {
+        "id": "21f82d16a33ce875",
+        "type": "http request",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "method": "use",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1050,
+        "y": 1080,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "714b74d7f8c08b39",
+        "type": "ui_chart",
+        "z": "36e41cd593c447a8",
+        "name": "Đồ thị tổng",
+        "group": "a56f8967af78bfb3",
+        "order": 22,
+        "width": 15,
+        "height": 9,
+        "label": "Đồ thị tổng",
+        "chartType": "line",
+        "legend": "true",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "",
+        "dot": false,
+        "ymin": "",
+        "ymax": "",
+        "removeOlder": 1,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "60",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1f77b4",
+            "#a00ae6",
+            "#e60f0f",
+            "#2ca02c",
+            "#98df8a",
+            "#fbff00",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 1390,
+        "y": 180,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "20d84f0f216c2740",
+        "type": "debug",
+        "z": "36e41cd593c447a8",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 900,
+        "wires": []
+    },
+    {
+        "id": "1828fffe5d7886ed",
+        "type": "ui_switch",
+        "z": "36e41cd593c447a8",
+        "name": "",
+        "label": "BUZZER",
+        "tooltip": "",
+        "group": "a56f8967af78bfb3",
+        "order": 12,
+        "width": 5,
+        "height": 1,
+        "passthru": true,
+        "decouple": "false",
+        "topic": "topic",
+        "topicType": "msg",
+        "style": "",
+        "onvalue": "ON",
+        "onvalueType": "str",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "OFF",
+        "offvalueType": "str",
+        "officon": "",
+        "offcolor": "",
+        "animate": false,
+        "className": "",
+        "x": 260,
+        "y": 440,
+        "wires": [
+            [
+                "5b9187638689a25f"
+            ]
+        ]
+    },
+    {
+        "id": "5b9187638689a25f",
+        "type": "function",
+        "z": "36e41cd593c447a8",
+        "name": "function 1",
+        "func": "msg.topic = \"parking/esp32_parking_01/cmd/buzzer\";\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 440,
+        "wires": [
+            [
+                "0bcd50705ee4d826"
+            ]
+        ]
+    },
+    {
+        "id": "4713eaebd66d4cdc",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 5,
+        "width": 2,
+        "height": 1
+    },
+    {
+        "id": "c6aa727944ed3a28",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 8,
+        "width": 2,
+        "height": 1
+    },
+    {
+        "id": "0e271451d30e5e01",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 11,
+        "width": 2,
+        "height": 1
+    },
+    {
+        "id": "731a3992a04da11e",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 14,
+        "width": 7,
+        "height": 1
+    },
+    {
+        "id": "2c6c77e31fa6ee37",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 16,
+        "width": 1,
+        "height": 1
+    },
+    {
+        "id": "0b4d9d9e0f1d4c5a",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 19,
+        "width": 1,
+        "height": 1
+    },
+    {
+        "id": "8543cdfb4007fb69",
+        "type": "ui_spacer",
+        "z": "36e41cd593c447a8",
+        "name": "spacer",
+        "group": "a56f8967af78bfb3",
+        "order": 21,
+        "width": 15,
+        "height": 1
+    },
+    {
+        "id": "ed96e13f2437c5eb",
+        "type": "mqtt-broker",
+        "name": "HiveMQ",
+        "broker": "3e44af46fcbc4b499f7a4195bb1eb114.s1.eu.hivemq.cloud",
+        "port": "8883",
+        "tls": "",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "a56f8967af78bfb3",
+        "type": "ui_group",
+        "name": "OUTPUT",
+        "tab": "8ff4928f3ec236aa",
+        "order": 1,
+        "disp": true,
+        "width": 15,
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "8ff4928f3ec236aa",
+        "type": "ui_tab",
+        "name": "Home",
+        "icon": "dashboard",
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "cf3192151083f133",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-dashboard": "3.6.6",
+            "node-red-contrib-ui-led": "0.4.11"
+        }
+    }
+]
